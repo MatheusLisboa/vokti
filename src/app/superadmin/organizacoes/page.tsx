@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ImagePlus, Plus, Trash2 } from "lucide-react";
+import { ImagePlus, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PlanBadge } from "@/components/platform/plan-badge";
 import { Badge } from "@/components/ui/badge";
@@ -33,7 +33,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { getPlan, PLAN_IDS, type PlanId } from "@/lib/plans";
+import { getPlan, PLAN_DURATION_DAYS, PLAN_IDS, type PlanId } from "@/lib/plans";
+import { daysUntilExpiry } from "@/lib/org-subscription";
+import { formatDate } from "@/lib/format";
 
 type Org = {
   id: string;
@@ -43,11 +45,26 @@ type Org = {
   logo_url?: string | null;
   status?: string;
   plan?: string;
+  plan_started_at?: string | null;
+  plan_expires_at?: string | null;
   users_count?: number;
   clients_count?: number;
   service_orders_count?: number;
   created_at: string;
 };
+
+function statusBadgeClass(status?: string) {
+  if (status === "suspenso") {
+    return "border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300";
+  }
+  if (status === "expirado") {
+    return "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300";
+  }
+  if (status === "trial") {
+    return "border-sky-500/40 bg-sky-500/10 text-sky-800 dark:text-sky-300";
+  }
+  return "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
+}
 
 export default function SuperAdminOrgsPage() {
   const queryClient = useQueryClient();
@@ -102,6 +119,7 @@ export default function SuperAdminOrgsPage() {
       id: string;
       status?: string;
       plan?: PlanId;
+      renew?: boolean;
     }) => {
       const res = await fetch("/api/platform/organizations", {
         method: "PATCH",
@@ -113,7 +131,13 @@ export default function SuperAdminOrgsPage() {
       return json;
     },
     onSuccess: (_data, variables) => {
-      toast.success(variables.plan ? "Plano atualizado" : "Status atualizado");
+      if (variables.renew) {
+        toast.success(`Renovação confirmada · +${PLAN_DURATION_DAYS} dias`);
+      } else if (variables.plan) {
+        toast.success("Plano atualizado");
+      } else {
+        toast.success("Status atualizado");
+      }
       void queryClient.invalidateQueries({ queryKey: ["platform-orgs"] });
     },
     onError: (err: Error) => toast.error(err.message),
@@ -178,7 +202,7 @@ export default function SuperAdminOrgsPage() {
         <div>
           <h2 className="text-2xl font-semibold text-foreground">Organizações</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Crie tenants, logos, planos e suspenda acessos
+            Ciclo de {PLAN_DURATION_DAYS} dias · confirme renovação quando expirar
           </p>
         </div>
         <Button onClick={() => setOpen(true)}>
@@ -198,12 +222,14 @@ export default function SuperAdminOrgsPage() {
                 <TableHead className="text-muted-foreground">Plano</TableHead>
                 <TableHead className="text-muted-foreground">Uso</TableHead>
                 <TableHead className="text-muted-foreground">Status</TableHead>
+                <TableHead className="text-muted-foreground">Validade</TableHead>
                 <TableHead className="text-muted-foreground">Ações</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {orgs.map((org) => {
                 const plan = getPlan(org.plan);
+                const daysLeft = daysUntilExpiry(org.plan_expires_at);
                 return (
                   <TableRow key={org.id}>
                     <TableCell>
@@ -270,14 +296,36 @@ export default function SuperAdminOrgsPage() {
                     <TableCell>
                       <Badge
                         variant="outline"
-                        className={
-                          org.status === "suspenso"
-                            ? "border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300"
-                            : "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                        }
+                        className={statusBadgeClass(org.status)}
                       >
                         {org.status ?? "ativo"}
                       </Badge>
+                    </TableCell>
+                    <TableCell className="text-xs">
+                      {org.plan_expires_at ? (
+                        <div>
+                          <p className="font-medium text-foreground">
+                            {formatDate(org.plan_expires_at)}
+                          </p>
+                          <p
+                            className={
+                              daysLeft !== null && daysLeft <= 0
+                                ? "text-amber-700 dark:text-amber-300"
+                                : daysLeft !== null && daysLeft <= 5
+                                  ? "text-amber-700 dark:text-amber-300"
+                                  : "text-muted-foreground"
+                            }
+                          >
+                            {daysLeft === null
+                              ? "—"
+                              : daysLeft <= 0
+                                ? "Vencido"
+                                : `${daysLeft} dia${daysLeft === 1 ? "" : "s"}`}
+                          </p>
+                        </div>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-wrap gap-2">
@@ -295,17 +343,33 @@ export default function SuperAdminOrgsPage() {
                         </Button>
                         <Button
                           size="sm"
-                          variant="outline"
+                          variant="default"
                           disabled={patchMutation.isPending}
                           onClick={() =>
-                            patchMutation.mutate({
-                              id: org.id,
-                              status: org.status === "suspenso" ? "ativo" : "suspenso",
-                            })
+                            patchMutation.mutate({ id: org.id, renew: true })
                           }
                         >
-                          {org.status === "suspenso" ? "Reativar" : "Suspender"}
+                          <RefreshCw className="size-3.5" />
+                          {org.status === "expirado"
+                            ? "Confirmar renovação"
+                            : "Renovar +30d"}
                         </Button>
+                        {org.status !== "expirado" && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={patchMutation.isPending}
+                            onClick={() =>
+                              patchMutation.mutate({
+                                id: org.id,
+                                status:
+                                  org.status === "suspenso" ? "ativo" : "suspenso",
+                              })
+                            }
+                          >
+                            {org.status === "suspenso" ? "Reativar" : "Suspender"}
+                          </Button>
+                        )}
                       </div>
                     </TableCell>
                   </TableRow>

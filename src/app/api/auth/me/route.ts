@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient as createServerSupabase } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@supabase/supabase-js";
+import {
+  orgAllowsTenantAccess,
+  resolveOrgAccessStatus,
+} from "@/lib/org-subscription";
 
 async function resolveUser(request: NextRequest) {
   const authHeader = request.headers.get("authorization");
@@ -89,9 +93,45 @@ export async function GET(request: NextRequest) {
 
     const { data: organization } = await admin
       .from("organizations")
-      .select("id, name, slug, logo_url")
+      .select("id, name, slug, logo_url, status, plan, plan_started_at, plan_expires_at")
       .eq("id", profile.organization_id)
       .maybeSingle();
+
+    if (organization && !is_platform_admin) {
+      const accessStatus = resolveOrgAccessStatus(organization);
+
+      if (
+        accessStatus === "expirado" &&
+        organization.status !== "expirado" &&
+        organization.status !== "suspenso"
+      ) {
+        await admin
+          .from("organizations")
+          .update({ status: "expirado" })
+          .eq("id", organization.id);
+      }
+
+      if (!orgAllowsTenantAccess({ ...organization, status: accessStatus })) {
+        const code = accessStatus === "suspenso" ? "ORG_SUSPENDED" : "ORG_EXPIRED";
+        const message =
+          accessStatus === "suspenso"
+            ? "Organização suspensa. Contate o suporte."
+            : "Plano expirado. Aguarde a confirmação de renovação do administrador da plataforma.";
+        return NextResponse.json(
+          {
+            error: message,
+            code,
+            organization: {
+              id: organization.id,
+              name: organization.name,
+              status: accessStatus,
+              plan_expires_at: organization.plan_expires_at,
+            },
+          },
+          { status: 403 },
+        );
+      }
+    }
 
     return NextResponse.json({
       user: {
@@ -111,6 +151,9 @@ export async function GET(request: NextRequest) {
               name: organization.name,
               slug: organization.slug,
               logo_url: organization.logo_url,
+              status: resolveOrgAccessStatus(organization),
+              plan: organization.plan,
+              plan_expires_at: organization.plan_expires_at,
             }
           : null,
       },

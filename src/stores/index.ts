@@ -33,7 +33,7 @@ interface AuthState {
 
 async function fetchAuthUser(
   accessToken?: string,
-): Promise<{ user: AuthUser | null; error?: string }> {
+): Promise<{ user: AuthUser | null; error?: string; code?: string }> {
   const headers: HeadersInit = {};
   if (accessToken) {
     headers.Authorization = `Bearer ${accessToken}`;
@@ -45,11 +45,13 @@ async function fetchAuthUser(
   const json = (await res.json().catch(() => ({}))) as {
     user?: AuthUser;
     error?: string;
+    code?: string;
   };
   if (!res.ok) {
     return {
       user: null,
       error: json.error ?? (res.status === 401 ? "Não autenticado" : "Falha ao carregar perfil"),
+      code: json.code,
     };
   }
   return { user: (json.user as AuthUser) ?? null };
@@ -110,10 +112,27 @@ export const useAuthStore = create<AuthState>()(
           }
 
           // Usa o access_token logo após o login — cookies SSR podem ainda não estar prontos
-          const { user: authUser, error: profileError } = await fetchAuthUser(
-            data.session.access_token,
-          );
+          const {
+            user: authUser,
+            error: profileError,
+            code: profileCode,
+          } = await fetchAuthUser(data.session.access_token);
+
           if (!authUser) {
+            if (profileCode === "ORG_EXPIRED" || profileCode === "ORG_SUSPENDED") {
+              set({
+                user: null,
+                isAuthenticated: false,
+                isPlatformAdmin: false,
+                initializing: false,
+              });
+              return {
+                ok: true,
+                redirectTo: `/assinatura?motivo=${
+                  profileCode === "ORG_SUSPENDED" ? "suspenso" : "expirado"
+                }`,
+              };
+            }
             await supabase.auth.signOut({ scope: "local" });
             return {
               ok: false,

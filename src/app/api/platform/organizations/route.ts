@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient as createServerSupabase } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  nextPlanCycle,
+  resolveOrgAccessStatus,
+} from "@/lib/org-subscription";
 
 async function requirePlatformAdmin() {
   const supabase = await createServerSupabase();
@@ -26,6 +30,20 @@ async function requirePlatformAdmin() {
   }
 
   return { user, admin };
+}
+
+function mapOrgRow(org: Record<string, unknown>) {
+  const resolved = resolveOrgAccessStatus({
+    status: org.status as string | undefined,
+    plan_expires_at: org.plan_expires_at as string | null | undefined,
+  });
+  return {
+    ...org,
+    status: resolved,
+    plan: (org.plan as string | undefined) ?? "pro",
+    plan_started_at: org.plan_started_at ?? null,
+    plan_expires_at: org.plan_expires_at ?? null,
+  };
 }
 
 export async function GET() {
@@ -61,10 +79,21 @@ export async function GET() {
           .eq("organization_id", org.id),
       ]);
 
+      // Persist expirado se o ciclo já venceu
+      const resolved = resolveOrgAccessStatus(org);
+      if (
+        resolved === "expirado" &&
+        org.status !== "expirado" &&
+        org.status !== "suspenso"
+      ) {
+        await auth.admin!
+          .from("organizations")
+          .update({ status: "expirado" })
+          .eq("id", org.id);
+      }
+
       return {
-        ...org,
-        status: (org as { status?: string }).status ?? "ativo",
-        plan: (org as { plan?: string }).plan ?? "pro",
+        ...mapOrgRow({ ...org, status: resolved === "expirado" ? "expirado" : org.status }),
         users_count: users.count ?? 0,
         clients_count: clients.count ?? 0,
         service_orders_count: orders.count ?? 0,
@@ -111,17 +140,19 @@ export async function POST(request: Request) {
     admin_password,
   } = parsed.data;
 
+  const cycle = nextPlanCycle();
+
   const payload: Record<string, unknown> = {
     name,
     slug,
     document: document || null,
     phone: phone || null,
     email: email || null,
+    plan,
+    status: "ativo",
+    plan_started_at: cycle.plan_started_at,
+    plan_expires_at: cycle.plan_expires_at,
   };
-
-  // Colunas opcionais (migration 0004)
-  payload.plan = plan;
-  payload.status = "ativo";
 
   let { data: org, error: orgError } = await admin
     .from("organizations")
@@ -129,10 +160,17 @@ export async function POST(request: Request) {
     .select()
     .single();
 
-  // Fallback se status/plan ainda não existem
-  if (orgError?.message?.includes("status") || orgError?.message?.includes("plan")) {
+  // Fallback se colunas novas ainda não existem
+  if (
+    orgError?.message?.includes("status") ||
+    orgError?.message?.includes("plan") ||
+    orgError?.message?.includes("plan_started") ||
+    orgError?.message?.includes("plan_expires")
+  ) {
     delete payload.plan;
     delete payload.status;
+    delete payload.plan_started_at;
+    delete payload.plan_expires_at;
     const retry = await admin.from("organizations").insert(payload).select().single();
     org = retry.data;
     orgError = retry.error;
@@ -180,9 +218,11 @@ export async function POST(request: Request) {
 
 const patchSchema = z.object({
   id: z.string().uuid(),
-  status: z.enum(["ativo", "suspenso", "trial"]).optional(),
+  status: z.enum(["ativo", "suspenso", "trial", "expirado"]).optional(),
   plan: z.enum(["starter", "pro", "enterprise"]).optional(),
   name: z.string().optional(),
+  /** Confirma renovação: +30 dias e status ativo */
+  renew: z.boolean().optional(),
 });
 
 export async function PATCH(request: Request) {
@@ -195,15 +235,48 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: parsed.error.message }, { status: 400 });
   }
 
-  const { id, ...fields } = parsed.data;
-  const { error } = await auth.admin!.from("organizations").update(fields).eq("id", id);
+  const { id, renew, ...fields } = parsed.data;
+  const update: Record<string, unknown> = { ...fields };
 
-  if (error) {
-    if (error.message.includes("status") || error.message.includes("plan")) {
+  if (renew) {
+    const cycle = nextPlanCycle();
+    update.status = "ativo";
+    update.plan_started_at = cycle.plan_started_at;
+    update.plan_expires_at = cycle.plan_expires_at;
+  }
+
+  // Reativar suspenso sem renew: só se ainda estiver no ciclo
+  if (fields.status === "ativo" && !renew) {
+    const { data: current } = await auth.admin!
+      .from("organizations")
+      .select("status, plan_expires_at")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (current && resolveOrgAccessStatus(current) === "expirado") {
       return NextResponse.json(
         {
           error:
-            "Rode no SQL Editor: supabase/migrations/20260720000004_platform_admins.sql (colunas status/plan).",
+            "Plano expirado. Use Confirmar renovação para reativar por mais 30 dias.",
+        },
+        { status: 400 },
+      );
+    }
+  }
+
+  const { error } = await auth.admin!.from("organizations").update(update).eq("id", id);
+
+  if (error) {
+    if (
+      error.message.includes("status") ||
+      error.message.includes("plan") ||
+      error.message.includes("plan_expires") ||
+      error.message.includes("plan_started")
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Rode a migration supabase/migrations/20260720000008_plan_expiry.sql no SQL Editor.",
         },
         { status: 400 },
       );
@@ -211,5 +284,14 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({
+    ok: true,
+    renewed: !!renew,
+    ...(renew
+      ? {
+          plan_started_at: update.plan_started_at,
+          plan_expires_at: update.plan_expires_at,
+        }
+      : {}),
+  });
 }

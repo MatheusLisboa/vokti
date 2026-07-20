@@ -1,6 +1,9 @@
 export const PLAN_IDS = ["starter", "pro", "enterprise"] as const;
 export type PlanId = (typeof PLAN_IDS)[number];
 
+/** Duração padrão do ciclo (dias) até renovação pelo superadmin */
+export const PLAN_DURATION_DAYS = 30;
+
 /**
  * Limites do plano.
  * `users` = assentos totais (qualquer perfil: admin, técnico, financeiro…).
@@ -27,7 +30,7 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
     name: "Starter",
     tagline: "Operação enxuta para equipes pequenas",
     priceLabel: "R$ 157",
-    priceNote: "/mês · até 5 usuários (assentos)",
+    priceNote: "/mês · ciclo de 30 dias · até 5 usuários (assentos)",
     limits: {
       users: 5,
       clients: 100,
@@ -46,7 +49,7 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
     name: "Pro",
     tagline: "Padrão para empresas em crescimento",
     priceLabel: "R$ 297",
-    priceNote: "/mês · até 25 usuários (assentos)",
+    priceNote: "/mês · ciclo de 30 dias · até 25 usuários (assentos)",
     highlight: true,
     limits: {
       users: 25,
