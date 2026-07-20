@@ -60,17 +60,6 @@ export default function NovaOSPage() {
     enabled: canCreate,
   });
 
-  if (user && !canCreate) {
-    return (
-      <EmptyState
-        title="Sem permissão"
-        description="Seu perfil não pode criar ordens de serviço."
-        actionLabel="Voltar"
-        onAction={() => router.push("/ordens-servico")}
-      />
-    );
-  }
-
   const {
     register,
     handleSubmit,
@@ -81,6 +70,17 @@ export default function NovaOSPage() {
     resolver: zodResolver(schema),
     defaultValues: { priority: "media", category: "cftv" },
   });
+
+  if (user && !canCreate) {
+    return (
+      <EmptyState
+        title="Sem permissão"
+        description="Seu perfil não pode criar ordens de serviço."
+        actionLabel="Voltar"
+        onAction={() => router.push("/ordens-servico")}
+      />
+    );
+  }
 
   const onSubmit = async (data: FormData) => {
     if (!user?.organization_id) {
