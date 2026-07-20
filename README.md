@@ -1,36 +1,69 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# HashTAG Segurança Eletrônica
 
-## Getting Started
+ERP SaaS moderno para empresas de **Segurança Eletrônica** — CFTV, alarmes, controle de acesso, cerca elétrica, interfonia, portões e redes.
 
-First, run the development server:
+Stack: **Next.js 15 · React 19 · TypeScript · Tailwind · shadcn/ui · Supabase · PWA**
+
+## Início rápido
 
 ```bash
+npm install
+cp .env.example .env.local
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Acesse [http://localhost:3000](http://localhost:3000)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Demo (sem Supabase)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Campo | Valor |
+|-------|-------|
+| E-mail | `admin@hashtag.seg.br` |
+| Senha | `demo1234` |
 
-## Learn More
+## Módulos
 
-To learn more about Next.js, take a look at the following resources:
+- Dashboard estilo Stripe
+- Clientes (timeline, equipamentos, fotos/documentos)
+- Equipamentos
+- Ordens de Serviço (fluxo completo + checklist + assinatura + PDF)
+- Agenda
+- Técnicos (status online + mapa)
+- Financeiro (receber/pagar/mensalidades)
+- Contratos
+- Estoque
+- Usuários & permissões
+- Configurações
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Supabase
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. Configure `.env` (veja `.env.example`)
+2. Rode as migrations em `supabase/migrations/`
+3. Popule dados e crie o admin:
 
-## Deploy on Vercel
+```bash
+npm run seed
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Login após o seed: `admin@hashtag.seg.br` / `demo1234`
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Auth, RLS multi-tenant e queries dos módulos usam o Supabase em tempo real.
+
+## PWA
+
+- Manifest: `public/manifest.webmanifest`
+- Service Worker: `public/sw.js`
+- Ícones: `public/icons/`
+- Tema escuro (#0F172A)
+- Nome: **HashTAG Segurança**
+
+## Perfis
+
+Administrador · Supervisor · Financeiro · Atendente · Técnico
+
+## Scripts
+
+- `npm run dev` — desenvolvimento
+- `npm run build` — build de produção
+- `npm run lint` — ESLint
+- `npm run format` — Prettier
