@@ -1,13 +1,17 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import type { Quote, QuoteItem } from "@/types";
-import { QUOTE_STATUS_LABELS } from "@/lib/constants";
+import { QUOTE_ITEM_TYPE_LABELS, QUOTE_STATUS_LABELS } from "@/lib/constants";
 import { formatCurrency, formatDate } from "@/lib/format";
 import {
   drawOrganizationHeader,
   loadLogoForPdf,
   type PdfOrganization,
 } from "@/lib/pdf/org-header";
+
+function itemTotal(item: QuoteItem) {
+  return Number(item.quantity) * Number(item.unit_price);
+}
 
 export async function generateQuotePdf(params: {
   quote: Quote;
@@ -17,6 +21,13 @@ export async function generateQuotePdf(params: {
   const { quote, items, organization } = params;
   const doc = new jsPDF();
   const margin = 14;
+
+  const productsTotal = items
+    .filter((i) => i.item_type !== "mao_de_obra")
+    .reduce((sum, i) => sum + itemTotal(i), 0);
+  const laborTotal = items
+    .filter((i) => i.item_type === "mao_de_obra")
+    .reduce((sum, i) => sum + itemTotal(i), 0);
 
   const logo = await loadLogoForPdf(organization.logo_url);
   let y = drawOrganizationHeader(doc, organization, logo, "Orçamento");
@@ -66,21 +77,23 @@ export async function generateQuotePdf(params: {
 
   autoTable(doc, {
     startY: y + 4,
-    head: [["Descrição", "Qtd", "Unitário", "Total"]],
+    head: [["Tipo", "Descrição", "Qtd", "Unitário", "Total"]],
     body: items.map((item) => [
+      QUOTE_ITEM_TYPE_LABELS[item.item_type ?? "produto"],
       item.description,
       String(item.quantity),
       formatCurrency(Number(item.unit_price)),
-      formatCurrency(Number(item.quantity) * Number(item.unit_price)),
+      formatCurrency(itemTotal(item)),
     ]),
     theme: "striped",
     headStyles: { fillColor: [37, 99, 235] },
     styles: { fontSize: 9 },
     columnStyles: {
-      0: { cellWidth: 90 },
-      1: { cellWidth: 20, halign: "right" },
-      2: { cellWidth: 35, halign: "right" },
-      3: { cellWidth: 35, halign: "right" },
+      0: { cellWidth: 28 },
+      1: { cellWidth: 62 },
+      2: { cellWidth: 18, halign: "right" },
+      3: { cellWidth: 32, halign: "right" },
+      4: { cellWidth: 32, halign: "right" },
     },
   });
 
@@ -91,6 +104,8 @@ export async function generateQuotePdf(params: {
     theme: "plain",
     styles: { fontSize: 10, cellPadding: 2 },
     body: [
+      ["Produtos", formatCurrency(productsTotal)],
+      ["Mão de obra", formatCurrency(laborTotal)],
       ["Subtotal", formatCurrency(Number(quote.subtotal))],
       ["Desconto", formatCurrency(Number(quote.discount_amount))],
       ["Total", formatCurrency(Number(quote.total))],

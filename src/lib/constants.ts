@@ -82,6 +82,11 @@ export const QUOTE_STATUS_COLORS: Record<
   cancelado: "outline",
 };
 
+export const QUOTE_ITEM_TYPE_LABELS: Record<"produto" | "mao_de_obra", string> = {
+  produto: "Produto",
+  mao_de_obra: "Mão de obra",
+};
+
 export const NAV_ITEMS = [
   { title: "Dashboard", href: "/dashboard", icon: "LayoutDashboard", permission: "dashboard:view" as const },
   { title: "Clientes", href: "/clientes", icon: "Users", permission: "clientes:view" as const },

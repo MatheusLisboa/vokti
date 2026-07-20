@@ -200,6 +200,7 @@ function mapQuote(row: unknown): Quote {
     total: Number(r.total ?? 0),
     items: (r.items ?? []).map((item) => ({
       ...item,
+      item_type: item.item_type === "mao_de_obra" ? "mao_de_obra" : "produto",
       quantity: Number(item.quantity),
       unit_price: Number(item.unit_price),
     })),
@@ -272,6 +273,7 @@ export async function createQuote(input: {
     description: string;
     quantity: number;
     unit_price: number;
+    item_type?: QuoteItem["item_type"];
   }[];
 }): Promise<Quote> {
   const supabase = createClient();
@@ -300,14 +302,18 @@ export async function createQuote(input: {
 
   if (items.length > 0) {
     const { error: itemsError } = await supabase.from("quote_items").insert(
-      items.map((item, index) => ({
-        quote_id: data.id,
-        product_id: item.product_id || null,
-        description: item.description,
-        quantity: item.quantity,
-        unit_price: item.unit_price,
-        sort_order: index,
-      })),
+      items.map((item, index) => {
+        const itemType = item.item_type === "mao_de_obra" ? "mao_de_obra" : "produto";
+        return {
+          quote_id: data.id,
+          product_id: itemType === "produto" ? item.product_id || null : null,
+          description: item.description,
+          quantity: item.quantity,
+          unit_price: item.unit_price,
+          item_type: itemType,
+          sort_order: index,
+        };
+      }),
     );
     if (itemsError) throw itemsError;
   }
@@ -384,8 +390,10 @@ export async function addQuoteItem(input: {
   description: string;
   quantity: number;
   unit_price: number;
+  item_type?: QuoteItem["item_type"];
 }): Promise<QuoteItem> {
   const supabase = createClient();
+  const itemType = input.item_type === "mao_de_obra" ? "mao_de_obra" : "produto";
   const { data: existing } = await supabase
     .from("quote_items")
     .select("sort_order")
@@ -398,10 +406,11 @@ export async function addQuoteItem(input: {
     .from("quote_items")
     .insert({
       quote_id: input.quote_id,
-      product_id: input.product_id || null,
+      product_id: itemType === "produto" ? input.product_id || null : null,
       description: input.description,
       quantity: input.quantity,
       unit_price: input.unit_price,
+      item_type: itemType,
       sort_order,
     })
     .select("*, product:products(*)")
@@ -411,6 +420,7 @@ export async function addQuoteItem(input: {
   await refreshQuoteTotals(input.quote_id);
   return {
     ...(data as QuoteItem),
+    item_type: itemType,
     quantity: Number((data as QuoteItem).quantity),
     unit_price: Number((data as QuoteItem).unit_price),
   };

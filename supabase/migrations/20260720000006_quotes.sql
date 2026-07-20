@@ -38,6 +38,7 @@ CREATE TABLE quote_items (
   description TEXT NOT NULL,
   quantity NUMERIC(12, 2) NOT NULL DEFAULT 1 CHECK (quantity > 0),
   unit_price NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (unit_price >= 0),
+  item_type TEXT NOT NULL DEFAULT 'produto' CHECK (item_type IN ('produto', 'mao_de_obra')),
   sort_order INT NOT NULL DEFAULT 0
 );
 

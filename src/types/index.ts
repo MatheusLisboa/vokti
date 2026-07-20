@@ -39,6 +39,8 @@ export type QuoteStatus =
   | "expirado"
   | "cancelado";
 
+export type QuoteItemType = "produto" | "mao_de_obra";
+
 export interface Organization {
   id: string;
   name: string;
@@ -204,6 +206,7 @@ export interface QuoteItem {
   description: string;
   quantity: number;
   unit_price: number;
+  item_type: QuoteItemType;
   sort_order: number;
   product?: Product;
 }

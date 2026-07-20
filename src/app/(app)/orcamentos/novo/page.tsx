@@ -28,11 +28,14 @@ import {
   getNextQuoteNumber,
   getProducts,
 } from "@/lib/data";
+import { QUOTE_ITEM_TYPE_LABELS } from "@/lib/constants";
 import { formatCurrency } from "@/lib/format";
 import { hasPermission } from "@/lib/permissions";
 import { useAuthStore } from "@/stores";
+import type { QuoteItemType } from "@/types";
 
 const itemSchema = z.object({
+  item_type: z.enum(["produto", "mao_de_obra"]),
   product_id: z.string().optional(),
   description: z.string().min(1, "Informe a descrição"),
   quantity: z.number().positive("Qtd inválida"),
@@ -83,7 +86,14 @@ export default function NovoOrcamentoPage() {
     resolver: zodResolver(schema),
     defaultValues: {
       discount_amount: 0,
-      items: [{ description: "", quantity: 1, unit_price: 0 }],
+      items: [
+        {
+          item_type: "produto",
+          description: "",
+          quantity: 1,
+          unit_price: 0,
+        },
+      ],
     },
   });
 
@@ -92,14 +102,20 @@ export default function NovoOrcamentoPage() {
   const discount = Number(watch("discount_amount") || 0);
   const [productPickers, setProductPickers] = useState<Record<number, string>>({});
 
-  const subtotal = useMemo(
-    () =>
-      (items ?? []).reduce(
-        (sum, item) => sum + Number(item.quantity || 0) * Number(item.unit_price || 0),
-        0,
-      ),
-    [items],
-  );
+  const { productsTotal, laborTotal, subtotal } = useMemo(() => {
+    let productsSum = 0;
+    let laborSum = 0;
+    for (const item of items ?? []) {
+      const line = Number(item.quantity || 0) * Number(item.unit_price || 0);
+      if (item.item_type === "mao_de_obra") laborSum += line;
+      else productsSum += line;
+    }
+    return {
+      productsTotal: productsSum,
+      laborTotal: laborSum,
+      subtotal: productsSum + laborSum,
+    };
+  }, [items]);
   const total = Math.max(0, subtotal - discount);
 
   if (user && !canCreate) {
@@ -117,6 +133,7 @@ export default function NovoOrcamentoPage() {
     setProductPickers((prev) => ({ ...prev, [index]: productId }));
     const product = products.find((p) => p.id === productId);
     if (!product) return;
+    setValue(`items.${index}.item_type`, "produto");
     setValue(`items.${index}.product_id`, product.id);
     setValue(`items.${index}.description`, product.name);
     setValue(`items.${index}.unit_price`, Number(product.unit_price));
@@ -140,7 +157,8 @@ export default function NovoOrcamentoPage() {
         discount_amount: data.discount_amount ?? 0,
         created_by: user.id,
         items: data.items.map((item) => ({
-          product_id: item.product_id || null,
+          item_type: item.item_type,
+          product_id: item.item_type === "produto" ? item.product_id || null : null,
           description: item.description,
           quantity: item.quantity,
           unit_price: item.unit_price,
@@ -158,7 +176,7 @@ export default function NovoOrcamentoPage() {
     <div>
       <PageHeader
         title="Novo orçamento"
-        description="Defina cliente, itens e valores da proposta"
+        description="Produtos e mão de obra na mesma proposta"
       />
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
@@ -212,85 +230,157 @@ export default function NovoOrcamentoPage() {
         </Card>
 
         <Card className="max-w-4xl border-border/80 shadow-sm">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
             <CardTitle className="text-base">Itens</CardTitle>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                append({ description: "", quantity: 1, unit_price: 0 })
-              }
-            >
-              <Plus className="size-4" />
-              Item
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  append({
+                    item_type: "produto",
+                    description: "",
+                    quantity: 1,
+                    unit_price: 0,
+                  })
+                }
+              >
+                <Plus className="size-4" />
+                Produto
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  append({
+                    item_type: "mao_de_obra",
+                    description: "Mão de obra",
+                    quantity: 1,
+                    unit_price: 0,
+                  })
+                }
+              >
+                <Plus className="size-4" />
+                Mão de obra
+              </Button>
+            </div>
           </CardHeader>
           <CardContent className="space-y-4">
-            {fields.map((field, index) => (
-              <div
-                key={field.id}
-                className="grid gap-3 rounded-xl border border-border/70 p-3 sm:grid-cols-12"
-              >
-                <div className="space-y-2 sm:col-span-12">
-                  <Label>Produto do estoque (opcional)</Label>
-                  <Select
-                    value={productPickers[index] || ""}
-                    onValueChange={(v) => v && applyProduct(index, v)}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Selecionar produto…" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {products
-                        .filter((p) => p.is_active)
-                        .map((p) => (
-                          <SelectItem key={p.id} value={p.id}>
-                            {p.name} · {formatCurrency(Number(p.unit_price))}
-                          </SelectItem>
-                        ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2 sm:col-span-6">
-                  <Label>Descrição</Label>
-                  <Input {...register(`items.${index}.description`)} />
-                  {errors.items?.[index]?.description && (
-                    <p className="text-xs text-destructive">
-                      {errors.items[index]?.description?.message}
-                    </p>
+            {fields.map((field, index) => {
+              const itemType = (items?.[index]?.item_type ?? "produto") as QuoteItemType;
+              const isLabor = itemType === "mao_de_obra";
+              return (
+                <div
+                  key={field.id}
+                  className="grid gap-3 rounded-xl border border-border/70 p-3 sm:grid-cols-12"
+                >
+                  <div className="space-y-2 sm:col-span-4">
+                    <Label>Tipo</Label>
+                    <Select
+                      value={itemType}
+                      onValueChange={(v) => {
+                        const next = (v as QuoteItemType) ?? "produto";
+                        setValue(`items.${index}.item_type`, next);
+                        if (next === "mao_de_obra") {
+                          setValue(`items.${index}.product_id`, undefined);
+                          setProductPickers((prev) => {
+                            const copy = { ...prev };
+                            delete copy[index];
+                            return copy;
+                          });
+                          if (!watch(`items.${index}.description`)) {
+                            setValue(`items.${index}.description`, "Mão de obra");
+                          }
+                        }
+                      }}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(Object.keys(QUOTE_ITEM_TYPE_LABELS) as QuoteItemType[]).map(
+                          (t) => (
+                            <SelectItem key={t} value={t}>
+                              {QUOTE_ITEM_TYPE_LABELS[t]}
+                            </SelectItem>
+                          ),
+                        )}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {!isLabor && (
+                    <div className="space-y-2 sm:col-span-8">
+                      <Label>Produto do estoque (opcional)</Label>
+                      <Select
+                        value={productPickers[index] || ""}
+                        onValueChange={(v) => v && applyProduct(index, v)}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Selecionar produto…" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {products
+                            .filter((p) => p.is_active)
+                            .map((p) => (
+                              <SelectItem key={p.id} value={p.id}>
+                                {p.name} · {formatCurrency(Number(p.unit_price))}
+                              </SelectItem>
+                            ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
                   )}
+
+                  <div className={`space-y-2 ${isLabor ? "sm:col-span-8" : "sm:col-span-6"}`}>
+                    <Label>Descrição</Label>
+                    <Input
+                      {...register(`items.${index}.description`)}
+                      placeholder={
+                        isLabor
+                          ? "Ex: Instalação e configuração"
+                          : "Descrição do item"
+                      }
+                    />
+                    {errors.items?.[index]?.description && (
+                      <p className="text-xs text-destructive">
+                        {errors.items[index]?.description?.message}
+                      </p>
+                    )}
+                  </div>
+                  <div className="space-y-2 sm:col-span-2">
+                    <Label>{isLabor ? "Horas / qtd" : "Qtd"}</Label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      {...register(`items.${index}.quantity`, { valueAsNumber: true })}
+                    />
+                  </div>
+                  <div className="space-y-2 sm:col-span-3">
+                    <Label>{isLabor ? "Valor / hora" : "Unitário"}</Label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      {...register(`items.${index}.unit_price`, { valueAsNumber: true })}
+                    />
+                  </div>
+                  <div className="flex items-end sm:col-span-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      disabled={fields.length === 1}
+                      onClick={() => remove(index)}
+                      aria-label="Remover item"
+                    >
+                      <Trash2 className="size-4 text-destructive" />
+                    </Button>
+                  </div>
                 </div>
-                <div className="space-y-2 sm:col-span-2">
-                  <Label>Qtd</Label>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    {...register(`items.${index}.quantity`, { valueAsNumber: true })}
-                  />
-                </div>
-                <div className="space-y-2 sm:col-span-3">
-                  <Label>Unitário</Label>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    {...register(`items.${index}.unit_price`, { valueAsNumber: true })}
-                  />
-                </div>
-                <div className="flex items-end sm:col-span-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    disabled={fields.length === 1}
-                    onClick={() => remove(index)}
-                    aria-label="Remover item"
-                  >
-                    <Trash2 className="size-4 text-destructive" />
-                  </Button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
             {errors.items && typeof errors.items.message === "string" && (
               <p className="text-xs text-destructive">{errors.items.message}</p>
             )}
@@ -306,6 +396,14 @@ export default function NovoOrcamentoPage() {
               </div>
               <div className="rounded-xl bg-muted/40 p-3 sm:col-span-2">
                 <div className="flex justify-between text-sm text-muted-foreground">
+                  <span>Produtos</span>
+                  <span>{formatCurrency(productsTotal)}</span>
+                </div>
+                <div className="mt-1 flex justify-between text-sm text-muted-foreground">
+                  <span>Mão de obra</span>
+                  <span>{formatCurrency(laborTotal)}</span>
+                </div>
+                <div className="mt-1 flex justify-between text-sm text-muted-foreground">
                   <span>Subtotal</span>
                   <span>{formatCurrency(subtotal)}</span>
                 </div>

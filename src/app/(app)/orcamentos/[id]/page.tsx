@@ -46,11 +46,13 @@ import {
   updateQuoteStatus,
 } from "@/lib/data";
 import { generateQuotePdf } from "@/lib/pdf/quote";
-import { QUOTE_STATUS_LABELS } from "@/lib/constants";
-import type { QuoteStatus } from "@/types";
+import { QUOTE_ITEM_TYPE_LABELS, QUOTE_STATUS_LABELS } from "@/lib/constants";
+import type { QuoteItemType, QuoteStatus } from "@/types";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { hasPermission } from "@/lib/permissions";
 import { useAuthStore } from "@/stores";
+import { Badge } from "@/components/ui/badge";
+import { useMemo } from "react";
 
 export default function OrcamentoDetailPage({
   params,
@@ -63,6 +65,7 @@ export default function OrcamentoDetailPage({
   const canEdit = user ? hasPermission(user.role, "orcamentos:edit") : false;
 
   const [itemOpen, setItemOpen] = useState(false);
+  const [itemType, setItemType] = useState<QuoteItemType>("produto");
   const [description, setDescription] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [unitPrice, setUnitPrice] = useState("0");
@@ -82,6 +85,17 @@ export default function OrcamentoDetailPage({
 
   const quote = quoteQ.data;
   const items = quote?.items ?? [];
+
+  const { productsTotal, laborTotal } = useMemo(() => {
+    let productsSum = 0;
+    let laborSum = 0;
+    for (const item of items) {
+      const line = Number(item.quantity) * Number(item.unit_price);
+      if (item.item_type === "mao_de_obra") laborSum += line;
+      else productsSum += line;
+    }
+    return { productsTotal: productsSum, laborTotal: laborSum };
+  }, [items]);
 
   const statusMutation = useMutation({
     mutationFn: (status: QuoteStatus) => updateQuoteStatus(id, status),
@@ -107,7 +121,8 @@ export default function OrcamentoDetailPage({
     mutationFn: () =>
       addQuoteItem({
         quote_id: id,
-        product_id: productId || null,
+        item_type: itemType,
+        product_id: itemType === "produto" ? productId || null : null,
         description,
         quantity: Number(quantity),
         unit_price: Number(unitPrice),
@@ -115,6 +130,7 @@ export default function OrcamentoDetailPage({
     onSuccess: () => {
       toast.success("Item adicionado");
       setItemOpen(false);
+      setItemType("produto");
       setDescription("");
       setQuantity("1");
       setUnitPrice("0");
@@ -234,6 +250,7 @@ export default function OrcamentoDetailPage({
                 <Table>
                   <TableHeader>
                     <TableRow>
+                      <TableHead>Tipo</TableHead>
                       <TableHead>Descrição</TableHead>
                       <TableHead className="text-right">Qtd</TableHead>
                       <TableHead className="text-right">Unitário</TableHead>
@@ -244,6 +261,18 @@ export default function OrcamentoDetailPage({
                   <TableBody>
                     {items.map((item) => (
                       <TableRow key={item.id}>
+                        <TableCell>
+                          <Badge
+                            variant="outline"
+                            className={
+                              item.item_type === "mao_de_obra"
+                                ? "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                                : "border-sky-500/30 bg-sky-500/10 text-sky-800 dark:text-sky-300"
+                            }
+                          >
+                            {QUOTE_ITEM_TYPE_LABELS[item.item_type ?? "produto"]}
+                          </Badge>
+                        </TableCell>
                         <TableCell>{item.description}</TableCell>
                         <TableCell className="text-right">{item.quantity}</TableCell>
                         <TableCell className="text-right">
@@ -298,6 +327,14 @@ export default function OrcamentoDetailPage({
                 </div>
               )}
               <div className="border-t border-border/70 pt-3 space-y-1">
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Produtos</span>
+                  <span>{formatCurrency(productsTotal)}</span>
+                </div>
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Mão de obra</span>
+                  <span>{formatCurrency(laborTotal)}</span>
+                </div>
                 <div className="flex justify-between text-muted-foreground">
                   <span>Subtotal</span>
                   <span>{formatCurrency(Number(quote.subtotal))}</span>
@@ -374,47 +411,96 @@ export default function OrcamentoDetailPage({
         </div>
       </div>
 
-      <Dialog open={itemOpen} onOpenChange={setItemOpen}>
+      <Dialog
+        open={itemOpen}
+        onOpenChange={(open) => {
+          setItemOpen(open);
+          if (!open) {
+            setItemType("produto");
+            setDescription("");
+            setQuantity("1");
+            setUnitPrice("0");
+            setProductId("");
+          }
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Adicionar item</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-2">
-              <Label>Produto do estoque</Label>
+              <Label>Tipo</Label>
               <Select
-                value={productId}
+                value={itemType}
                 onValueChange={(v) => {
-                  const next = v ?? "";
-                  setProductId(next);
-                  const product = products.find((p) => p.id === next);
-                  if (product) {
-                    setDescription(product.name);
-                    setUnitPrice(String(product.unit_price));
+                  const next = (v as QuoteItemType) ?? "produto";
+                  setItemType(next);
+                  setProductId("");
+                  if (next === "mao_de_obra" && !description) {
+                    setDescription("Mão de obra");
                   }
                 }}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Opcional" />
+                  <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {products
-                    .filter((p) => p.is_active)
-                    .map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.name}
+                  {(Object.keys(QUOTE_ITEM_TYPE_LABELS) as QuoteItemType[]).map(
+                    (t) => (
+                      <SelectItem key={t} value={t}>
+                        {QUOTE_ITEM_TYPE_LABELS[t]}
                       </SelectItem>
-                    ))}
+                    ),
+                  )}
                 </SelectContent>
               </Select>
             </div>
+            {itemType === "produto" && (
+              <div className="space-y-2">
+                <Label>Produto do estoque</Label>
+                <Select
+                  value={productId}
+                  onValueChange={(v) => {
+                    const next = v ?? "";
+                    setProductId(next);
+                    const product = products.find((p) => p.id === next);
+                    if (product) {
+                      setDescription(product.name);
+                      setUnitPrice(String(product.unit_price));
+                    }
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Opcional" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {products
+                      .filter((p) => p.is_active)
+                      .map((p) => (
+                        <SelectItem key={p.id} value={p.id}>
+                          {p.name}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div className="space-y-2">
               <Label>Descrição</Label>
-              <Input value={description} onChange={(e) => setDescription(e.target.value)} />
+              <Input
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder={
+                  itemType === "mao_de_obra"
+                    ? "Ex: Instalação e configuração"
+                    : "Descrição do item"
+                }
+              />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
-                <Label>Qtd</Label>
+                <Label>{itemType === "mao_de_obra" ? "Horas / qtd" : "Qtd"}</Label>
                 <Input
                   type="number"
                   step="0.01"
@@ -423,7 +509,9 @@ export default function OrcamentoDetailPage({
                 />
               </div>
               <div className="space-y-2">
-                <Label>Unitário</Label>
+                <Label>
+                  {itemType === "mao_de_obra" ? "Valor / hora" : "Unitário"}
+                </Label>
                 <Input
                   type="number"
                   step="0.01"
