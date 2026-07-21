@@ -92,6 +92,15 @@ export async function POST(request: Request) {
   const admin = createAdminClient();
   const { email, password, full_name, phone, role } = parsed.data;
 
+  const { assertCanAddUser } = await import("@/lib/plan-limits");
+  const seatCheck = await assertCanAddUser(auth.profile!.organization_id, role);
+  if (!seatCheck.ok) {
+    return NextResponse.json(
+      { error: seatCheck.error, code: seatCheck.code },
+      { status: 403 },
+    );
+  }
+
   const { data: created, error: createError } = await admin.auth.admin.createUser({
     email,
     password,
@@ -122,12 +131,23 @@ export async function POST(request: Request) {
   }
 
   if (role === "tecnico") {
-    await admin.from("technicians").insert({
-      profile_id: created.user.id,
-      organization_id: auth.profile!.organization_id,
-      specialty: ["cftv"],
-      is_online: false,
-    });
+    const { error: techError } = await admin.from("technicians").upsert(
+      {
+        profile_id: created.user.id,
+        organization_id: auth.profile!.organization_id,
+        specialty: ["cftv"],
+        is_online: false,
+      },
+      { onConflict: "profile_id" },
+    );
+    if (techError) {
+      return NextResponse.json(
+        {
+          error: `Usuário criado, mas falha ao vincular como técnico: ${techError.message}`,
+        },
+        { status: 400 },
+      );
+    }
   }
 
   return NextResponse.json({ ok: true, id: created.user.id });
@@ -149,6 +169,42 @@ export async function PATCH(request: Request) {
   const scoped = await assertSameTenant(admin, id, auth.profile!.organization_id);
   if ("error" in scoped && scoped.error) return scoped.error;
 
+  if (profileFields.role) {
+    const { getOrganizationPlan } = await import("@/lib/plan-limits");
+    const { planHasModule, roleRequiresFinanceModule } = await import("@/lib/plans");
+    const { plan } = await getOrganizationPlan(auth.profile!.organization_id);
+    if (
+      roleRequiresFinanceModule(profileFields.role) &&
+      !planHasModule(plan.id, "financeiro")
+    ) {
+      return NextResponse.json(
+        {
+          error: `O papel Financeiro exige o plano Pro ou superior (atual: ${plan.name}).`,
+          code: "PLAN_MODULE",
+        },
+        { status: 403 },
+      );
+    }
+  }
+
+  if (profileFields.is_active === true) {
+    const { data: current } = await admin
+      .from("profiles")
+      .select("is_active")
+      .eq("id", id)
+      .maybeSingle();
+    if (current && current.is_active === false) {
+      const { assertCanActivateUser } = await import("@/lib/plan-limits");
+      const check = await assertCanActivateUser(auth.profile!.organization_id);
+      if (!check.ok) {
+        return NextResponse.json(
+          { error: check.error, code: check.code },
+          { status: 403 },
+        );
+      }
+    }
+  }
+
   if (Object.keys(profileFields).length > 0) {
     const { error } = await admin
       .from("profiles")
@@ -156,6 +212,35 @@ export async function PATCH(request: Request) {
       .eq("id", id)
       .eq("organization_id", auth.profile!.organization_id);
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+  }
+
+  // Mantém a tabela de técnicos em sincronia com o papel do usuário
+  if (profileFields.role) {
+    if (profileFields.role === "tecnico") {
+      const { error: techError } = await admin.from("technicians").upsert(
+        {
+          profile_id: id,
+          organization_id: auth.profile!.organization_id,
+          specialty: ["cftv"],
+          is_online: false,
+        },
+        { onConflict: "profile_id" },
+      );
+      if (techError) {
+        return NextResponse.json(
+          { error: `Falha ao vincular como técnico: ${techError.message}` },
+          { status: 400 },
+        );
+      }
+    } else {
+      // Deixou de ser técnico: remove o vínculo e libera as OS atribuídas
+      await admin
+        .from("service_orders")
+        .update({ technician_id: null })
+        .eq("technician_id", id)
+        .eq("organization_id", auth.profile!.organization_id);
+      await admin.from("technicians").delete().eq("profile_id", id);
+    }
   }
 
   if (password) {

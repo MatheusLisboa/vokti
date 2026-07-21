@@ -32,6 +32,9 @@ import {
 import { deleteClientRecord, getClients } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import type { Client } from "@/types";
+import { getPlan } from "@/lib/plans";
+import { PlanLimitBanner } from "@/components/shared/plan-upgrade";
+import { useAuthStore } from "@/stores";
 
 const statusStyles = {
   ativo: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
@@ -41,6 +44,7 @@ const statusStyles = {
 
 export default function ClientesPage() {
   const queryClient = useQueryClient();
+  const plan = getPlan(useAuthStore((s) => s.user?.organization?.plan));
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<string>("todos");
   const [page, setPage] = useState(1);
@@ -51,6 +55,9 @@ export default function ClientesPage() {
     queryKey: ["clients"],
     queryFn: getClients,
   });
+
+  const atClientLimit =
+    plan.limits.clients !== null && clients.length >= plan.limits.clients;
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => deleteClientRecord(id),
@@ -94,17 +101,30 @@ export default function ClientesPage() {
     <div>
       <PageHeader
         title="Clientes"
-        description="Cadastro completo, timeline e histórico de serviços"
+        description={`Cadastro · ${clients.length}${plan.limits.clients !== null ? ` / ${plan.limits.clients}` : ""} no plano ${plan.name}`}
         actions={
-          <Button asChild>
-            <Link href="/clientes/novo">
+          atClientLimit ? (
+            <Button disabled title="Limite de clientes do plano atingido">
               <Plus className="size-4" />
               Novo cliente
-            </Link>
-          </Button>
+            </Button>
+          ) : (
+            <Button asChild>
+              <Link href="/clientes/novo">
+                <Plus className="size-4" />
+                Novo cliente
+              </Link>
+            </Button>
+          )
         }
       />
 
+      <PlanLimitBanner
+        className="mb-4"
+        used={clients.length}
+        limit={plan.limits.clients}
+        label="clientes"
+      />
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
         <SearchInput
           value={search}

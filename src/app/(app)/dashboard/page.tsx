@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { getDashboardStats, getServiceOrders } from "@/lib/data";
 import { formatCurrency, formatDateTime, formatRelative, getCurrentWeekRange, isWithinRange } from "@/lib/format";
 import { canViewAllOrders, hasPermission } from "@/lib/permissions";
+import { planHasModule } from "@/lib/plans";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -37,7 +38,9 @@ export default function DashboardPage() {
   const isTech = role === "tecnico";
   const isFinance = role === "financeiro";
   const viewAll = canViewAllOrders(role);
-  const showFinance = hasPermission(role, "financeiro:view");
+  const showFinance =
+    hasPermission(role, "financeiro:view") &&
+    planHasModule(user?.organization?.plan, "financeiro");
 
   const { data: stats, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["dashboard-stats", role, user?.id],

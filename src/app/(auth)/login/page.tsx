@@ -60,7 +60,9 @@ export default function LoginPage() {
         return;
       }
       if (state.user?.role) {
-        window.location.replace(getHomePathForRole(state.user.role));
+        window.location.replace(
+          getHomePathForRole(state.user.role, state.user.organization?.plan),
+        );
         return;
       }
       window.location.replace("/dashboard");

@@ -41,9 +41,11 @@ import {
 } from "@/components/ui/table";
 import { getProfiles } from "@/lib/data";
 import { ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/permissions";
+import { formatLimit, getPlan, planHasModule } from "@/lib/plans";
 import { getInitials } from "@/lib/format";
 import { useAuthStore } from "@/stores";
 import type { Profile, UserRole } from "@/types";
+import { PlanLimitBanner } from "@/components/shared/plan-upgrade";
 
 const createSchema = z.object({
   full_name: z.string().min(2),
@@ -72,6 +74,11 @@ export default function UsuariosPage() {
     queryKey: ["profiles"],
     queryFn: getProfiles,
   });
+
+  const plan = getPlan(currentUser?.organization?.plan);
+  const activeSeats = profiles.filter((p) => p.is_active).length;
+  const atUserLimit =
+    plan.limits.users !== null && activeSeats >= plan.limits.users;
 
   const createForm = useForm<CreateForm>({
     resolver: zodResolver(createSchema),
@@ -151,10 +158,14 @@ export default function UsuariosPage() {
     <div>
       <PageHeader
         title="Usuários"
-        description="Gerencie acessos e perfis da organização"
+        description={`Assentos: ${activeSeats}${plan.limits.users !== null ? ` / ${plan.limits.users}` : " · ilimitado"} · plano ${plan.name}`}
         actions={
           <PermissionGate permission="usuarios:manage">
-            <Button onClick={() => setCreateOpen(true)}>
+            <Button
+              onClick={() => setCreateOpen(true)}
+              disabled={atUserLimit}
+              title={atUserLimit ? "Limite de usuários do plano atingido" : undefined}
+            >
               <UserPlus className="size-4" />
               Novo usuário
             </Button>
@@ -162,6 +173,12 @@ export default function UsuariosPage() {
         }
       />
 
+      <PlanLimitBanner
+        className="mb-4"
+        used={activeSeats}
+        limit={plan.limits.users}
+        label="usuários ativos"
+      />
       {isLoading ? (
         <div className="space-y-2">
           {Array.from({ length: 4 }).map((_, i) => (
@@ -286,7 +303,13 @@ export default function UsuariosPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {(Object.keys(ROLE_LABELS) as UserRole[]).map((r) => (
+                  {(Object.keys(ROLE_LABELS) as UserRole[])
+                    .filter(
+                      (r) =>
+                        r !== "financeiro" ||
+                        planHasModule(currentUser?.organization?.plan, "financeiro"),
+                    )
+                    .map((r) => (
                     <SelectItem key={r} value={r}>
                       {ROLE_LABELS[r]}
                     </SelectItem>
@@ -369,6 +392,7 @@ function EditUserForm({
   onSave: (payload: Record<string, unknown>) => void;
   onClose: () => void;
 }) {
+  const orgPlan = useAuthStore((s) => s.user?.organization?.plan);
   const [fullName, setFullName] = useState(user.full_name);
   const [phone, setPhone] = useState(user.phone ?? "");
   const [role, setRole] = useState<UserRole>(user.role);
@@ -392,7 +416,12 @@ function EditUserForm({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {(Object.keys(ROLE_LABELS) as UserRole[]).map((r) => (
+            {(Object.keys(ROLE_LABELS) as UserRole[])
+              .filter(
+                (r) =>
+                  r !== "financeiro" || planHasModule(orgPlan, "financeiro"),
+              )
+              .map((r) => (
               <SelectItem key={r} value={r}>
                 {ROLE_LABELS[r]}
               </SelectItem>

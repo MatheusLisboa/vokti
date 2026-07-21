@@ -56,6 +56,9 @@ import { SERVICE_ORDER_STATUS_LABELS } from "@/lib/constants";
 import type { ServiceOrderStatus } from "@/types";
 import { formatCurrency, formatDateTime } from "@/lib/format";
 import { useAuthStore } from "@/stores";
+import { PlanFeatureGate } from "@/components/shared/permission-gate";
+import { PlanUpgradeCallout } from "@/components/shared/plan-upgrade";
+import { planHasFeature } from "@/lib/plans";
 
 export default function OrdemServicoDetailPage({
   params,
@@ -232,45 +235,61 @@ export default function OrdemServicoDetailPage({
         description={`${os.number} · ${os.client?.name}`}
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pdfLoading}
-              onClick={() => {
-                void (async () => {
-                  if (!user?.organization_id) {
-                    toast.error("Organização não encontrada");
-                    return;
+            <PlanFeatureGate
+              feature="os_pdf"
+              fallback={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    toast.error("PDF de OS disponível a partir do plano Pro")
                   }
-                  setPdfLoading(true);
-                  try {
-                    const org = await getOrganization(user.organization_id);
-                    await generateServiceOrderPdf({
-                      order: os,
-                      checklist,
-                      materials,
-                      organization: {
-                        name: org.name,
-                        document: org.document,
-                        phone: org.phone,
-                        email: org.email,
-                        logo_url: org.logo_url,
-                      },
-                    });
-                    toast.success("PDF baixado");
-                  } catch (err) {
-                    toast.error(
-                      err instanceof Error ? err.message : "Falha ao gerar PDF",
-                    );
-                  } finally {
-                    setPdfLoading(false);
-                  }
-                })();
-              }}
+                >
+                  <FileDown className="size-4" />
+                  PDF
+                </Button>
+              }
             >
-              <FileDown className="size-4" />
-              {pdfLoading ? "Gerando…" : "PDF"}
-            </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={pdfLoading}
+                onClick={() => {
+                  void (async () => {
+                    if (!user?.organization_id) {
+                      toast.error("Organização não encontrada");
+                      return;
+                    }
+                    setPdfLoading(true);
+                    try {
+                      const org = await getOrganization(user.organization_id);
+                      await generateServiceOrderPdf({
+                        order: os,
+                        checklist,
+                        materials,
+                        organization: {
+                          name: org.name,
+                          document: org.document,
+                          phone: org.phone,
+                          email: org.email,
+                          logo_url: org.logo_url,
+                        },
+                      });
+                      toast.success("PDF baixado");
+                    } catch (err) {
+                      toast.error(
+                        err instanceof Error ? err.message : "Falha ao gerar PDF",
+                      );
+                    } finally {
+                      setPdfLoading(false);
+                    }
+                  })();
+                }}
+              >
+                <FileDown className="size-4" />
+                {pdfLoading ? "Gerando…" : "PDF"}
+              </Button>
+            </PlanFeatureGate>
             <StatusBadge status={os.status} kind="os" />
           </div>
         }
@@ -367,10 +386,12 @@ export default function OrdemServicoDetailPage({
               <Camera className="size-4" />
               Fotos
             </CardTitle>
-            <Button size="sm" variant="outline" onClick={() => fileRef.current?.click()}>
-              <Plus className="size-4" />
-              Adicionar
-            </Button>
+            <PlanFeatureGate feature="os_photos">
+              <Button size="sm" variant="outline" onClick={() => fileRef.current?.click()}>
+                <Plus className="size-4" />
+                Adicionar
+              </Button>
+            </PlanFeatureGate>
             <input
               ref={fileRef}
               type="file"
@@ -378,13 +399,20 @@ export default function OrdemServicoDetailPage({
               className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0];
+                if (!planHasFeature(user?.organization?.plan, "os_photos")) {
+                  toast.error("Fotos de OS disponíveis a partir do plano Pro");
+                  e.target.value = "";
+                  return;
+                }
                 if (file) photoMutation.mutate(file);
                 e.target.value = "";
               }}
             />
           </CardHeader>
           <CardContent>
-            {photos.length === 0 ? (
+            {!planHasFeature(user?.organization?.plan, "os_photos") ? (
+              <PlanUpgradeCallout feature="os_photos" />
+            ) : photos.length === 0 ? (
               <EmptyState title="Nenhuma foto" className="py-8" />
             ) : (
               <PhotoGrid photos={photos} />
@@ -432,7 +460,9 @@ export default function OrdemServicoDetailPage({
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {os.signature_url ? (
+            {!planHasFeature(user?.organization?.plan, "os_signature") ? (
+              <PlanUpgradeCallout feature="os_signature" />
+            ) : os.signature_url ? (
               <SignaturePreview path={os.signature_url} />
             ) : (
               <SignaturePadField

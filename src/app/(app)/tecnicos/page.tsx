@@ -39,6 +39,11 @@ export default function TecnicosPage() {
           <Skeleton className="h-64 rounded-xl" />
           <Skeleton className="h-64 rounded-xl" />
         </div>
+      ) : technicians.length === 0 ? (
+        <EmptyState
+          title="Nenhum técnico cadastrado"
+          description="Crie um usuário com o papel Técnico em Usuários para que ele apareça aqui automaticamente."
+        />
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {technicians.map((tec) => {

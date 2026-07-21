@@ -43,6 +43,27 @@ export async function createClientRecord(
   },
 ): Promise<Client> {
   const supabase = createClient();
+
+  const [{ data: org }, { count, error: countError }] = await Promise.all([
+    supabase
+      .from("organizations")
+      .select("plan")
+      .eq("id", input.organization_id)
+      .maybeSingle(),
+    supabase
+      .from("clients")
+      .select("*", { count: "exact", head: true })
+      .eq("organization_id", input.organization_id),
+  ]);
+
+  if (countError) throw countError;
+
+  const { getPlan, planLimitMessage } = await import("@/lib/plans");
+  const plan = getPlan(org?.plan);
+  if (plan.limits.clients !== null && (count ?? 0) >= plan.limits.clients) {
+    throw new Error(planLimitMessage("clients", plan));
+  }
+
   const { data, error } = await supabase
     .from("clients")
     .insert(input)

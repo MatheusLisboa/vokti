@@ -11,6 +11,9 @@ export type AuthUser = Profile & {
     name: string;
     slug: string;
     logo_url: string | null;
+    plan?: string | null;
+    status?: string | null;
+    plan_expires_at?: string | null;
   } | null;
 };
 
@@ -154,7 +157,7 @@ export const useAuthStore = create<AuthState>()(
             ok: true,
             redirectTo: authUser.is_platform_admin
               ? "/superadmin"
-              : getHomePathForRole(authUser.role),
+              : getHomePathForRole(authUser.role, authUser.organization?.plan),
           };
         } catch (err) {
           return {

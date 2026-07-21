@@ -1,4 +1,5 @@
 import type { UserRole } from "@/types";
+import { planHasModule } from "@/lib/plans";
 
 export type Permission =
   | "dashboard:view"
@@ -172,8 +173,14 @@ export function canViewAllOrders(role: UserRole): boolean {
   return hasPermission(role, "os:view_all");
 }
 
-export function getHomePathForRole(role: UserRole): string {
-  if (role === "financeiro") return "/financeiro";
+export function getHomePathForRole(
+  role: UserRole,
+  plan?: string | null,
+): string {
+  if (role === "financeiro") {
+    if (!planHasModule(plan, "financeiro")) return "/dashboard";
+    return "/financeiro";
+  }
   if (role === "tecnico") return "/ordens-servico";
   return "/dashboard";
 }

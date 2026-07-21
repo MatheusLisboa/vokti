@@ -21,6 +21,7 @@ import {
 import { OrgBrand } from "@/components/brand/org-brand";
 import { NAV_ITEMS } from "@/lib/constants";
 import { getHomePathForRole, hasPermission, type Permission } from "@/lib/permissions";
+import { planHasModule, type PlanModule } from "@/lib/plans";
 import { useAuthStore, useUIStore } from "@/stores";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -55,9 +56,13 @@ export function AppSidebar() {
   const home = getHomePathForRole(role);
   const org = user?.organization;
 
-  const items = NAV_ITEMS.filter((item) =>
-    hasPermission(role, item.permission as Permission),
-  );
+  const items = NAV_ITEMS.filter((item) => {
+    if (!hasPermission(role, item.permission as Permission)) return false;
+    if (item.planModule && !planHasModule(org?.plan, item.planModule as PlanModule)) {
+      return false;
+    }
+    return true;
+  });
 
   return (
     <aside
@@ -132,7 +137,11 @@ export function AppSidebar() {
               {org?.name ?? "VoktiERP"}
             </p>
             <p className="mt-0.5 truncate text-[11px] text-sidebar-foreground/60">
-              {org?.slug ? `@${org.slug}` : "Multi-tenant"}
+              {org?.plan
+                ? `Plano ${org.plan}`
+                : org?.slug
+                  ? `@${org.slug}`
+                  : "Multi-tenant"}
             </p>
           </div>
         </div>

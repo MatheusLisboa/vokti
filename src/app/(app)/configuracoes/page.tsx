@@ -14,11 +14,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getOrganization, updateOrganization } from "@/lib/data";
 import { useAuthStore } from "@/stores";
 import { PermissionGate } from "@/components/shared/permission-gate";
+import { formatLimit, getPlan, planHasFeature, planHasModule } from "@/lib/plans";
+import { PlanBadge } from "@/components/platform/plan-badge";
+import { Badge } from "@/components/ui/badge";
 
 export default function ConfiguracoesPage() {
   const user = useAuthStore((s) => s.user);
   const queryClient = useQueryClient();
   const orgId = user?.organization_id;
+  const plan = getPlan(user?.organization?.plan);
 
   const { data: org, isLoading } = useQuery({
     queryKey: ["organization", orgId],
@@ -115,6 +119,54 @@ export default function ConfiguracoesPage() {
                 </PermissionGate>
               </>
             )}
+          </CardContent>
+        </Card>
+
+        <Card className="border-border/80 shadow-sm">
+          <CardHeader>
+            <CardTitle className="text-base">Plano atual</CardTitle>
+            <CardDescription>
+              Limites e módulos liberados para esta organização
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <PlanBadge plan={plan.id} />
+              <span className="text-muted-foreground">
+                {plan.priceLabel}
+                {plan.priceLabel !== "Sob consulta" ? "/mês" : ""}
+              </span>
+            </div>
+            <ul className="grid gap-1 text-muted-foreground sm:grid-cols-2">
+              <li>Usuários: {formatLimit(plan.limits.users)}</li>
+              <li>Clientes: {formatLimit(plan.limits.clients)}</li>
+              <li>Storage: {formatLimit(plan.limits.storageGb, " GB")}</li>
+              <li>
+                Financeiro:{" "}
+                {planHasModule(plan.id, "financeiro") ? "incluso" : "Pro+"}
+              </li>
+              <li>
+                Contratos:{" "}
+                {planHasModule(plan.id, "contratos") ? "incluso" : "Pro+"}
+              </li>
+              <li>
+                PDF / fotos OS:{" "}
+                {planHasFeature(plan.id, "os_pdf") ? "incluso" : "Pro+"}
+              </li>
+            </ul>
+            {user?.organization?.plan_expires_at && (
+              <p className="text-xs text-muted-foreground">
+                Ciclo até{" "}
+                {new Date(user.organization.plan_expires_at).toLocaleDateString("pt-BR")}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {plan.modules.map((m) => (
+                <Badge key={m} variant="secondary" className="capitalize">
+                  {m.replace("_", " ")}
+                </Badge>
+              ))}
+            </div>
           </CardContent>
         </Card>
 

@@ -88,18 +88,18 @@ export const QUOTE_ITEM_TYPE_LABELS: Record<"produto" | "mao_de_obra", string> =
 };
 
 export const NAV_ITEMS = [
-  { title: "Dashboard", href: "/dashboard", icon: "LayoutDashboard", permission: "dashboard:view" as const },
-  { title: "Clientes", href: "/clientes", icon: "Users", permission: "clientes:view" as const },
-  { title: "Equipamentos", href: "/equipamentos", icon: "Cpu", permission: "equipamentos:view" as const },
-  { title: "Ordens de Serviço", href: "/ordens-servico", icon: "ClipboardList", permission: "os:view" as const },
-  { title: "Agenda", href: "/agenda", icon: "Calendar", permission: "agenda:view" as const },
-  { title: "Técnicos", href: "/tecnicos", icon: "HardHat", permission: "tecnicos:view" as const },
-  { title: "Orçamentos", href: "/orcamentos", icon: "Calculator", permission: "orcamentos:view" as const },
-  { title: "Financeiro", href: "/financeiro", icon: "Wallet", permission: "financeiro:view" as const },
-  { title: "Contratos", href: "/contratos", icon: "FileText", permission: "contratos:view" as const },
-  { title: "Estoque", href: "/estoque", icon: "Package", permission: "estoque:view" as const },
-  { title: "Usuários", href: "/usuarios", icon: "Shield", permission: "usuarios:view" as const },
-  { title: "Configurações", href: "/configuracoes", icon: "Settings", permission: "configuracoes:view" as const },
+  { title: "Dashboard", href: "/dashboard", icon: "LayoutDashboard", permission: "dashboard:view" as const, planModule: null },
+  { title: "Clientes", href: "/clientes", icon: "Users", permission: "clientes:view" as const, planModule: null },
+  { title: "Equipamentos", href: "/equipamentos", icon: "Cpu", permission: "equipamentos:view" as const, planModule: null },
+  { title: "Ordens de Serviço", href: "/ordens-servico", icon: "ClipboardList", permission: "os:view" as const, planModule: null },
+  { title: "Agenda", href: "/agenda", icon: "Calendar", permission: "agenda:view" as const, planModule: null },
+  { title: "Técnicos", href: "/tecnicos", icon: "HardHat", permission: "tecnicos:view" as const, planModule: "tecnicos" as const },
+  { title: "Orçamentos", href: "/orcamentos", icon: "Calculator", permission: "orcamentos:view" as const, planModule: "orcamentos" as const },
+  { title: "Financeiro", href: "/financeiro", icon: "Wallet", permission: "financeiro:view" as const, planModule: "financeiro" as const },
+  { title: "Contratos", href: "/contratos", icon: "FileText", permission: "contratos:view" as const, planModule: "contratos" as const },
+  { title: "Estoque", href: "/estoque", icon: "Package", permission: "estoque:view" as const, planModule: "estoque" as const },
+  { title: "Usuários", href: "/usuarios", icon: "Shield", permission: "usuarios:view" as const, planModule: null },
+  { title: "Configurações", href: "/configuracoes", icon: "Settings", permission: "configuracoes:view" as const, planModule: null },
 ] as const;
 
 export const DEMO_USER = {
