@@ -52,7 +52,10 @@ import {
 } from "@/lib/data";
 import { generateServiceOrderPdf } from "@/lib/pdf/service-order";
 import { uploadFile, getSignedUrl } from "@/lib/storage";
-import { SERVICE_ORDER_STATUS_LABELS } from "@/lib/constants";
+import {
+  SERVICE_ORDER_PRIORITY_LABELS,
+  SERVICE_ORDER_STATUS_LABELS,
+} from "@/lib/constants";
 import type { ServiceOrderStatus } from "@/types";
 import { formatCurrency, formatDateTime } from "@/lib/format";
 import { useAuthStore } from "@/stores";
@@ -319,8 +322,8 @@ export default function OrdemServicoDetailPage({
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Prioridade</p>
-                <Badge variant="outline" className="mt-1 capitalize">
-                  {os.priority}
+                <Badge variant="outline" className="mt-1">
+                  {SERVICE_ORDER_PRIORITY_LABELS[os.priority] ?? os.priority}
                 </Badge>
               </div>
             </div>

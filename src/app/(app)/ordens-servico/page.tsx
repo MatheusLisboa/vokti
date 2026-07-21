@@ -28,7 +28,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { getServiceOrders } from "@/lib/data";
-import { SERVICE_ORDER_STATUS_LABELS } from "@/lib/constants";
+import {
+  SERVICE_ORDER_PRIORITY_LABELS,
+  SERVICE_ORDER_STATUS_LABELS,
+} from "@/lib/constants";
 import { canViewAllOrders } from "@/lib/permissions";
 import type { ServiceOrderStatus } from "@/types";
 import { formatDateTime } from "@/lib/format";
@@ -177,9 +180,9 @@ export default function OrdensServicoPage() {
                   <TableCell>
                     <Badge
                       variant="outline"
-                      className={`capitalize ${priorityStyles[os.priority]}`}
+                      className={priorityStyles[os.priority]}
                     >
-                      {os.priority}
+                      {SERVICE_ORDER_PRIORITY_LABELS[os.priority] ?? os.priority}
                     </Badge>
                   </TableCell>
                   <TableCell>

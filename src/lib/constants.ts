@@ -36,6 +36,16 @@ export const SERVICE_ORDER_STATUS_COLORS: Record<
   cancelada: "destructive",
 };
 
+export const SERVICE_ORDER_PRIORITY_LABELS: Record<
+  "baixa" | "media" | "alta" | "urgente",
+  string
+> = {
+  baixa: "Baixa",
+  media: "Média",
+  alta: "Alta",
+  urgente: "Urgente",
+};
+
 export const EQUIPMENT_CATEGORY_LABELS: Record<EquipmentCategory, string> = {
   cftv: "CFTV",
   alarme: "Alarmes",

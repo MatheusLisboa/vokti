@@ -44,7 +44,7 @@ export default function AgendaPage() {
   const user = useAuthStore((s) => s.user);
   const role = user?.role ?? "administrador";
   const viewAll = canViewAllOrders(role);
-  const weekOnly = role === "tecnico";
+  const isTecnico = role === "tecnico";
   const week = getCurrentWeekRange();
   const [monthCursor, setMonthCursor] = useState(() => startOfMonth(new Date()));
   const [selectedDay, setSelectedDay] = useState<Date>(() => new Date());
@@ -60,11 +60,15 @@ export default function AgendaPage() {
   const scheduled = useMemo(() => {
     return orders
       .filter((o) => o.scheduled_at)
-      .filter((o) =>
-        weekOnly ? isWithinRange(o.scheduled_at!, week.start, week.end) : true,
-      )
       .sort((a, b) => +new Date(a.scheduled_at!) - +new Date(b.scheduled_at!));
-  }, [orders, weekOnly, week.start, week.end]);
+  }, [orders]);
+
+  const weekCount = useMemo(
+    () =>
+      scheduled.filter((o) => isWithinRange(o.scheduled_at!, week.start, week.end))
+        .length,
+    [scheduled, week.start, week.end],
+  );
 
   const calendarDays = useMemo(() => {
     const monthStart = startOfMonth(monthCursor);
@@ -102,10 +106,10 @@ export default function AgendaPage() {
   return (
     <div>
       <PageHeader
-        title={weekOnly ? "Minha agenda semanal" : "Agenda"}
+        title={isTecnico ? "Minha agenda" : "Agenda"}
         description={
-          weekOnly
-            ? `${formatDate(week.start)} — ${formatDate(week.end)} · apenas suas visitas`
+          isTecnico
+            ? `Suas visitas agendadas · ${weekCount} nesta semana (${formatDate(week.start)} — ${formatDate(week.end)})`
             : "Calendário de visitas e atendimentos técnicos"
         }
       />
@@ -284,8 +288,8 @@ export default function AgendaPage() {
               icon={CalendarDays}
               title="Nada agendado"
               description={
-                weekOnly
-                  ? "Sem visitas nesta semana. OS futuras fora da semana não aparecem aqui."
+                isTecnico
+                  ? "Você não tem OS com data agendada. Assim que uma OS for atribuída e agendada para você, ela aparece aqui."
                   : "OS com data aparecerão aqui."
               }
             />

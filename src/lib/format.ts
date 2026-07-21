@@ -5,7 +5,11 @@ export function formatCurrency(value: number): string {
   return new Intl.NumberFormat("pt-BR", {
     style: "currency",
     currency: "BRL",
-  }).format(value);
+  })
+    .format(value)
+    // Normaliza espaços especiais (NBSP/narrow NBSP) para espaço comum,
+    // evitando caracteres inválidos na geração de PDF (fonte WinAnsi).
+    .replace(/[\u00A0\u202F]/g, " ");
 }
 
 export function formatDate(date: string | Date, pattern = "dd/MM/yyyy"): string {

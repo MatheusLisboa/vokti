@@ -1,7 +1,10 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import type { ServiceOrder, ServiceOrderChecklistItem, ServiceOrderMaterial } from "@/types";
-import { SERVICE_ORDER_STATUS_LABELS } from "@/lib/constants";
+import {
+  SERVICE_ORDER_PRIORITY_LABELS,
+  SERVICE_ORDER_STATUS_LABELS,
+} from "@/lib/constants";
 import { formatCurrency, formatDateTime } from "@/lib/format";
 import {
   drawOrganizationHeader,
@@ -41,7 +44,10 @@ export async function generateServiceOrderPdf(params: {
     body: [
       ["Cliente", order.client?.name ?? "—"],
       ["Status", SERVICE_ORDER_STATUS_LABELS[order.status]],
-      ["Prioridade", order.priority],
+      [
+        "Prioridade",
+        SERVICE_ORDER_PRIORITY_LABELS[order.priority] ?? order.priority,
+      ],
       ["Técnico", order.technician?.full_name ?? "Não atribuído"],
       ["Endereço", order.address ?? "—"],
       ["Agendada", order.scheduled_at ? formatDateTime(order.scheduled_at) : "—"],
@@ -78,8 +84,8 @@ export async function generateServiceOrderPdf(params: {
     doc.text("Checklist", margin, y);
     autoTable(doc, {
       startY: y + 4,
-      head: [["Item", "Status"]],
-      body: checklist.map((c) => [c.label, c.checked ? "✓" : "○"]),
+      head: [["Item", "Situação"]],
+      body: checklist.map((c) => [c.label, c.checked ? "Concluído" : "Pendente"]),
       theme: "striped",
       headStyles: { fillColor: [37, 99, 235] },
       styles: { fontSize: 9 },
